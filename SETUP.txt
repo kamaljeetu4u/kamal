@@ -1,0 +1,93 @@
+========================================================
+  AUTOMATIC DELIVERY  --  3 step, lagbhag 30 minute
+  Iske baad student pay karega aur PDF khud mil jaayegi.
+  Kharcha: zero. Cloudflare ki zaroorat nahi.
+========================================================
+
+STEP 1  --  Razorpay ki keys daalo   (5 minute)
+------------------------------------------------
+Razorpay Dashboard -> Account & Settings -> API Keys
+-> "Generate Live Key" dabao
+-> Key Id aur Key Secret mil jaayenge
+   (Secret ek hi baar dikhta hai -- abhi copy kar lo)
+
+Hostinger File Manager -> public_html/_private/
+  - secrets.example.php ka naam badal kar  secrets.php  karo
+  - usko Edit karo, dono keys daal do, Save
+
+
+STEP 2  --  Notes upload karo   (20 minute)
+------------------------------------------------
+public_html/_private/ ke andar ek folder banao: notes
+
+R2-1-Semester-Packs.zip laptop par unzip karo
+  -> 16 zip file nikalengi
+  -> sab  _private/notes/  me upload kar do
+
+R2-2-Subject-Packs.zip unzip karo
+  -> "subjects" naam ka folder milega
+  -> poora folder  _private/notes/  ke andar daal do
+
+Aakhir me aisa dikhna chahiye:
+  _private/notes/Semester1-English.zip
+  _private/notes/Semester1-English-Hinglish.zip
+  ...
+  _private/notes/subjects/BP104T-English.zip
+  ...
+
+Naam bilkul wahi rakhna. Ek bhi akshar idhar-udhar nahi.
+
+
+STEP 3  --  Payment links banao   (2 minute)
+------------------------------------------------
+Browser me ye kholo:
+
+   https://bpharmnotes.com/make-links.php?go=1
+
+Ye Razorpay par har pack ka apna link bana degi -- 118 link,
+sahi callback ke saath. Screen par list dikhti rahegi.
+
+Ho jaane ke baad:
+   File Manager -> make-links.php ko DELETE kar do
+
+
+CHECK KARO
+------------------------------------------------
+1.  https://bpharmnotes.com/deliver.php?a=health
+    ->  {"ok":true,...}  aana chahiye
+
+2.  https://bpharmnotes.com/_private/secrets.php
+    ->  403 Forbidden aana chahiye
+    ->  agar keys dikh jaayein to TURANT batao
+
+3.  Razorpay ko Test Mode me daal kar khud ek pack khareedo.
+    Download aa gaya to sab theek hai.
+
+
+AB KYA HOGA
+------------------------------------------------
+   Student "Buy Rs 299" dabata hai
+     -> Razorpay par pay karta hai
+     -> apne aap bpharmnotes.com/thanks.html par aata hai
+     -> deliver.php Razorpay se poochti hai "ye payment sach me hua?"
+     -> sahi nikla to PDF seedha download ho jaati hai
+
+Raat ke 2 baje order aaye to bhi aapko uthna nahi padega.
+
+
+AGAR KUCH ADHURA REH JAAYE
+------------------------------------------------
+Site phir bhi chalti rahegi. Buttons purane link par chale jaayenge
+aur payment aata rahega -- bas notes aapko WhatsApp par bhejni padengi.
+Student ko kabhi khaali ya toota hua button nahi dikhega.
+
+
+SECURITY
+------------------------------------------------
+File ka koi khula link nahi banta.
+Ek payment id ek hi pack se bandh jaati hai.
+Kam paise me mehenga pack nahi milta.
+Sirf "captured" payment chalta hai.
+Ek payment se 6 download, phir band.
+Card/UPI ki detail aapke server tak aati hi nahi.
+Har page par aapke naam ka watermark.

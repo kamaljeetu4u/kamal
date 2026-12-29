@@ -25,6 +25,16 @@
   }
 
   /* ---------- link builders ---------- */
+  var LINKS = {};   /* paylinks.json, bhar jaane par har pack ka apna link */
+  var ROOT  = (location.pathname.indexOf('/subject/') > -1) ? '../' : '';
+
+  function packKey(kind, n, code) {
+    var f = (fmt === 'hing') ? 'hing' : 'eng';
+    if (kind === 'semester') return 'sem' + n + '-' + f;
+    if (kind === 'subject')  return 'sub:' + code + '-' + f;
+    return '';
+  }
+
   /* fixed-amount Payment Link if set, else the plain razorpay.me page */
   function rzp(kind) {
     var L = S.payLinks || {};
@@ -35,13 +45,17 @@
     return (S.razorpayMe || '').replace(/\/+$/, '');
   }
   function semLink(n) {
+    var k = LINKS[packKey('semester', n)];
+    if (k) return k;                                    // apna link -> poori automation
     var p = (S.products || {})['sem' + n] || {};
-    if (p[fmt]) return p[fmt];                          // Payment Page -> poori automation
+    if (p[fmt]) return p[fmt];
     var r = rzp('semester');
     if (r) return r;                                    // razorpay.me -> amount bhara hua
     return wa('Semester ' + n + ' ka poora pack chahiye (' + FMTNAME[fmt] + ', ' + rupee(price('semester')) + ').');
   }
   function subLink(code, name) {
+    var k = LINKS[packKey('subject', null, code)];
+    if (k) return k;
     var p = (S.subjects || {})[code] || {};
     if (p[fmt]) return p[fmt];
     var r = rzp('subject');
@@ -259,13 +273,22 @@
       });
     });
 
-    document.querySelectorAll('[data-pay]').forEach(function (a) {
-      var L = S.payLinks || {};
-      var k = a.getAttribute('data-pay');
-      if (L[k]) a.href = L[k];
-      else if (S.razorpayMe) a.href = S.razorpayMe.replace(/\/+$/, '');
-      a.setAttribute('rel', 'noopener');
-    });
+    function wirePayButtons() {
+      document.querySelectorAll('[data-pay]').forEach(function (a) {
+        var own = a.getAttribute('data-pack');
+        if (own && LINKS[own]) { a.href = LINKS[own]; a.setAttribute('rel','noopener'); return; }
+        var L = S.payLinks || {};
+        var k = a.getAttribute('data-pay');
+        if (L[k]) a.href = L[k];
+        else if (S.razorpayMe) a.href = S.razorpayMe.replace(/\/+$/, '');
+        a.setAttribute('rel', 'noopener');
+      });
+    }
+    wirePayButtons();
+    fetch(ROOT + 'paylinks.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && typeof j === 'object') { LINKS = j; wirePayButtons(); } })
+      .catch(function () {});
 
     document.querySelectorAll('[data-wa]').forEach(function (a) {
       a.href = wa(a.getAttribute('data-wa'));
@@ -289,6 +312,18 @@
     paint();
     wireSearch();
     counters();
+
+    fetch(ROOT + 'paylinks.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || typeof j !== 'object') return;
+        LINKS = j;
+        buildSubjects();
+        paint();
+        var box = document.getElementById('q');
+        if (box && box.value) box.dispatchEvent(new Event('input'));
+      })
+      .catch(function () {});
     reveal();
     reviews();
     details();

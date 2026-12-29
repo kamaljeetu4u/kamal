@@ -52,7 +52,7 @@
   var qs = new URLSearchParams(location.search);
   var pack = qs.get('pack') || (location.hash || '').replace('#', '');
   var pid  = qs.get('razorpay_payment_id') || qs.get('payment_id') || '';
-  var api  = (S.deliveryApi || '').replace(/\/+$/, '');
+  var api  = (S.deliveryApi || 'deliver.php');
   var card = document.getElementById('card');
 
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -81,7 +81,7 @@
       '<h1>Payment received</h1>' +
       '<p>Your notes are ready. Use the button below to download them.</p>' +
       '<div class="packname">' + esc(label) + '</div><div>' +
-      '<a class="btn acc" id="dl" href="' + api + '/download?pack=' + encodeURIComponent(pack) +
+      '<a class="btn acc" id="dl" href="' + api + '?a=download&pack=' + encodeURIComponent(pack) +
         '&payment_id=' + encodeURIComponent(pid) + '">Download your notes</a></div>' +
       (left ? '<p class="small">This download is tied to your order. ' + left + ' more downloads remain &mdash; bookmark this page.</p>' : '') +
       '<div class="steps">' +
@@ -108,7 +108,7 @@
     return;
   }
 
-  fetch(api + '/check?pack=' + encodeURIComponent(pack) + '&payment_id=' + encodeURIComponent(pid))
+  fetch(api + '?a=check&pack=' + encodeURIComponent(pack) + '&payment_id=' + encodeURIComponent(pid))
     .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
     .then(function (res) {
       if (res.j && res.j.ok) ready(res.j.label || prettyPack(pack), res.j.left);

@@ -45,11 +45,9 @@ window.SITE = {
      Isme amount pehle se nahi bhara ja sakta -- student khud type karta hai. */
   razorpayMe : "https://razorpay.me/@bpharmnotes",
 
-  /* -- 3c. DELIVERY SERVICE (Cloudflare Worker ka address) --
-     Worker deploy karne ke baad uska URL yahan paste karna, jaise
-        "https://bpharmnotes-delivery.<aapka-naam>.workers.dev"
-     Iske bina thanks page WhatsApp par bhej deta hai.  */
-  deliveryApi : "",
+  /* -- 3c. DELIVERY --
+     Apne hi hosting par deliver.php chalti hai, isliye kuch badalna nahi hai. */
+  deliveryApi : "deliver.php",
 
   /* -- 3b. PRODUCT LINKS  <-- automation yahin se chalta hai --
      Razorpay Dashboard -> Payment Pages -> har pack ka ek page banao.

@@ -1,0 +1,176 @@
+<?php
+/* =========================================================================
+   bpharmnotes.com  --  SECURE DELIVERY
+   Payment ko Razorpay se khud verify karke hi PDF bhejta hai.
+
+   Kaam kaise karta hai:
+     1. Student pay karta hai
+     2. Razorpay use thanks.html par bhejta hai, payment id ke saath
+     3. Ye file Razorpay se poochti hai "ye payment sach me hua?"
+     4. Amount bhi check karti hai
+     5. Tabhi file bhejti hai -- seedha stream, link kahin banta nahi
+
+   Isme kuch edit nahi karna. Settings _private/secrets.php me hain.
+   ========================================================================= */
+
+declare(strict_types=1);
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store, private');
+header('Access-Control-Allow-Origin: https://bpharmnotes.com');
+
+$CFG = __DIR__ . '/_private/secrets.php';
+if (!is_file($CFG)) { out(['ok'=>false,'reason'=>'not_configured'], 503); }
+$S = require $CFG;
+
+/* ---- pack ka naam -> keemat aur file ---- */
+const PACKS = [
+  'sem1-eng'=>[199,'Semester1-English.zip'],              'sem1-hing'=>[299,'Semester1-English-Hinglish.zip'],
+  'sem2-eng'=>[199,'Semester2-English.zip'],              'sem2-hing'=>[299,'Semester2-English-Hinglish.zip'],
+  'sem3-eng'=>[199,'Semester3-English.zip'],              'sem3-hing'=>[299,'Semester3-English-Hinglish.zip'],
+  'sem4-eng'=>[199,'Semester4-English.zip'],              'sem4-hing'=>[299,'Semester4-English-Hinglish.zip'],
+  'sem5-eng'=>[199,'Semester5-English.zip'],              'sem5-hing'=>[299,'Semester5-English-Hinglish.zip'],
+  'sem6-eng'=>[199,'Semester6-English.zip'],              'sem6-hing'=>[299,'Semester6-English-Hinglish.zip'],
+  'sem7-eng'=>[199,'Semester7-English.zip'],              'sem7-hing'=>[299,'Semester7-English-Hinglish.zip'],
+  'sem8-eng'=>[199,'Semester8-English.zip'],              'sem8-hing'=>[299,'Semester8-English-Hinglish.zip'],
+  'all-eng' =>[999,'BPharm-Complete-English.zip'],        'all-hing' =>[1499,'BPharm-Complete-English-Hinglish.zip'],
+];
+const SUB_PRICE   = ['eng'=>49, 'hing'=>69];
+const MAX_DOWNLOAD = 6;
+
+function out(array $j, int $code = 200): never {
+  http_response_code($code);
+  header('Content-Type: application/json; charset=utf-8');
+  echo json_encode($j); exit;
+}
+
+/* ---- pack parse karo ---- */
+function resolve_pack(string $pack): ?array {
+  if (strlen($pack) > 40) return null;
+  if (isset(PACKS[$pack])) {
+    [$price, $file] = PACKS[$pack];
+    return ['price'=>$price, 'file'=>$file, 'key'=>$pack, 'label'=>label_for($pack)];
+  }
+  if (preg_match('/^sub:([A-Z]{2,4}\d{3}[A-Z]{0,2})-(eng|hing)$/', $pack, $m)) {
+    $suffix = $m[2] === 'hing' ? 'English-Hinglish' : 'English';
+    return [
+      'price' => SUB_PRICE[$m[2]],
+      'file'  => 'subjects/' . $m[1] . '-' . $suffix . '.zip',
+      'key'   => $pack,
+      'label' => $m[1] . ' - ' . ($m[2] === 'hing' ? 'English + Hinglish' : 'English only'),
+    ];
+  }
+  return null;
+}
+
+function label_for(string $pack): string {
+  if (preg_match('/^sem(\d)-(eng|hing)$/', $pack, $m))
+    return 'Semester ' . $m[1] . ' - ' . ($m[2]==='hing' ? 'English + Hinglish' : 'English only');
+  if (preg_match('/^all-(eng|hing)$/', $pack, $m))
+    return 'Poora B.Pharm - ' . ($m[1]==='hing' ? 'English + Hinglish' : 'English only');
+  return $pack;
+}
+
+/* ---- Razorpay se payment verify karo ---- */
+function verify_payment(array $S, string $pid): array {
+  if (!preg_match('/^pay_[A-Za-z0-9]{8,32}$/', $pid)) return ['ok'=>false,'reason'=>'bad_payment_id'];
+  $ch = curl_init('https://api.razorpay.com/v1/payments/' . rawurlencode($pid));
+  curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_USERPWD        => $S['key_id'] . ':' . $S['key_secret'],
+    CURLOPT_TIMEOUT        => 15,
+    CURLOPT_SSL_VERIFYPEER => true,
+  ]);
+  $body = curl_exec($ch);
+  $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  curl_close($ch);
+  if ($code === 404)      return ['ok'=>false,'reason'=>'payment_not_found'];
+  if ($code !== 200)      return ['ok'=>false,'reason'=>'gateway_error'];
+  $p = json_decode((string)$body, true);
+  if (!is_array($p))      return ['ok'=>false,'reason'=>'gateway_error'];
+  if (($p['status'] ?? '') !== 'captured') return ['ok'=>false,'reason'=>'not_captured'];
+  return ['ok'=>true,'payment'=>$p];
+}
+
+/* ---- order ka record (ek chhoti json file) ---- */
+function order_path(string $pid): string {
+  return __DIR__ . '/_private/orders/' . preg_replace('/[^A-Za-z0-9_]/','',$pid) . '.json';
+}
+function order_read(string $pid): array {
+  $f = order_path($pid);
+  if (!is_file($f)) return [];
+  $j = json_decode((string)file_get_contents($f), true);
+  return is_array($j) ? $j : [];
+}
+function order_write(string $pid, array $j): void {
+  $dir = __DIR__ . '/_private/orders';
+  if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  @file_put_contents(order_path($pid), json_encode($j), LOCK_EX);
+}
+
+/* ---- check: payment sahi hai, pack sahi hai, limit bachi hai ---- */
+function check_order(array $S, ?string $pack, ?string $pid): array {
+  $info = $pack ? resolve_pack($pack) : null;
+  if (!$info) return ['ok'=>false,'reason'=>'unknown_pack','code'=>400];
+  if (!$pid)  return ['ok'=>false,'reason'=>'no_payment_id','code'=>400];
+
+  $v = verify_payment($S, $pid);
+  if (!$v['ok']) return ['ok'=>false,'reason'=>$v['reason'],'code'=>$v['reason']==='bad_payment_id'?400:402];
+
+  $paise = (int)($v['payment']['amount'] ?? 0);
+  if ($paise + 1 < $info['price'] * 100) return ['ok'=>false,'reason'=>'amount_short','code'=>402];
+
+  $rec = order_read($pid);
+  if (!empty($rec['pack']) && $rec['pack'] !== $info['key'])
+    return ['ok'=>false,'reason'=>'already_used_for_other_pack','code'=>409];
+
+  $noted = $v['payment']['notes']['pack'] ?? null;
+  if ($noted && $noted !== $info['key'])
+    return ['ok'=>false,'reason'=>'pack_mismatch','code'=>409];
+
+  return ['ok'=>true,'info'=>$info,'payment'=>$v['payment'],'used'=>(int)($rec['count'] ?? 0)];
+}
+
+/* ================= routes ================= */
+$action = $_GET['a'] ?? '';
+$pack   = isset($_GET['pack']) ? (string)$_GET['pack'] : null;
+$pid    = (string)($_GET['payment_id'] ?? $_GET['razorpay_payment_id'] ?? '');
+
+if ($action === 'health') out(['ok'=>true,'service'=>'bpharmnotes delivery']);
+
+if ($action === 'check') {
+  $r = check_order($S, $pack, $pid ?: null);
+  if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
+  out(['ok'=>true,'label'=>$r['info']['label'],'left'=>max(0, MAX_DOWNLOAD - $r['used'])]);
+}
+
+if ($action === '' || $action === 'download') {
+  $r = check_order($S, $pack, $pid ?: null);
+  if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
+  if ($r['used'] >= MAX_DOWNLOAD) out(['ok'=>false,'reason'=>'limit_reached','max'=>MAX_DOWNLOAD], 429);
+
+  $path = __DIR__ . '/_private/notes/' . $r['info']['file'];
+  $real = realpath($path);
+  $base = realpath(__DIR__ . '/_private/notes');
+  if ($real === false || $base === false || !str_starts_with($real, $base . DIRECTORY_SEPARATOR))
+    out(['ok'=>false,'reason'=>'file_not_ready'], 503);
+
+  order_write($pid, [
+    'pack'    => $r['info']['key'],
+    'count'   => $r['used'] + 1,
+    'amount'  => ((int)($r['payment']['amount'] ?? 0)) / 100,
+    'contact' => $r['payment']['contact'] ?? '',
+    'email'   => $r['payment']['email'] ?? '',
+    'at'      => gmdate('c'),
+  ]);
+
+  $name = preg_replace('/[^A-Za-z0-9._-]/', '', basename($real));
+  header('Content-Type: application/zip');
+  header('Content-Disposition: attachment; filename="' . $name . '"');
+  header('Content-Length: ' . filesize($real));
+  header('X-Accel-Buffering: no');
+  while (ob_get_level()) ob_end_clean();
+  readfile($real);
+  exit;
+}
+
+out(['ok'=>false,'reason'=>'not_found'], 404);
