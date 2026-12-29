@@ -177,29 +177,6 @@ if ($action === 'stock') {
   ]);
 }
 
-/* Thodi der ke liye: hosting kya kar sakti hai, ye naapne ke liye. */
-if ($action === 'sysinfo') {
-  $bins = [];
-  if (function_exists('exec')) {
-    foreach (['qpdf','gs','pdftk','python3','mutool'] as $b) {
-      $o = []; @exec('command -v ' . $b . ' 2>/dev/null', $o);
-      $bins[$b] = $o[0] ?? null;
-    }
-  }
-  out([
-    'ok'          => true,
-    'php'         => PHP_VERSION,
-    'memory'      => ini_get('memory_limit'),
-    'max_time'    => ini_get('max_execution_time'),
-    'exec'        => function_exists('exec'),
-    'zip_ext'     => class_exists('ZipArchive'),
-    'gd'          => extension_loaded('gd'),
-    'disabled'    => ini_get('disable_functions'),
-    'binaries'    => $bins,
-    'free_space'  => @disk_free_space(BASE) ? round(@disk_free_space(BASE)/1048576) . ' MB' : null,
-  ]);
-}
-
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(array_filter([
