@@ -93,7 +93,16 @@ function verify_payment(array $S, string $pid): array {
   $body = curl_exec($ch);
   $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
   curl_close($ch);
-  if ($code === 404)      return ['ok'=>false,'reason'=>'payment_not_found'];
+  /* Razorpay kabhi 404 deta hai, kabhi 400 "id does not exist" -- dono ka
+     matlab ek hi hai: aisa koi payment hai hi nahi. */
+  if ($code === 404) return ['ok'=>false,'reason'=>'payment_not_found'];
+  if ($code === 400) {
+    $e = json_decode((string)$res, true);
+    $msg = strtolower((string)($e['error']['description'] ?? ''));
+    if (str_contains($msg, 'does not exist') || str_contains($msg, 'not a valid id')) {
+      return ['ok'=>false,'reason'=>'payment_not_found'];
+    }
+  }
   if ($code !== 200)      return ['ok'=>false,'reason'=>'gateway_error'];
   $p = json_decode((string)$body, true);
   if (!is_array($p))      return ['ok'=>false,'reason'=>'gateway_error'];
