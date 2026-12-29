@@ -18,8 +18,18 @@ header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store, private');
 header('Access-Control-Allow-Origin: https://bpharmnotes.com');
 
-$CFG = __DIR__ . '/_private/secrets.php';
-if (!is_file($CFG)) { out(['ok'=>false,'reason'=>'not_configured'], 503); }
+/* Settings aur notes public_html ke BAHAR rehte hain, taaki har git deploy
+   par mit na jaayein -- aur web se waha pahuncha hi nahi ja sakta. */
+function base_dir(): string {
+  foreach ([__DIR__ . '/../private', __DIR__ . '/_private'] as $d) {
+    if (is_dir($d)) return $d;
+  }
+  return __DIR__ . '/../private';
+}
+define('BASE', base_dir());
+
+$CFG = BASE . '/secrets.php';
+if (!is_file($CFG)) { out(['ok'=>false,'reason'=>'not_configured','looked_in'=>BASE], 503); }
 $S = require $CFG;
 
 /* ---- pack ka naam -> keemat aur file ---- */
@@ -93,7 +103,7 @@ function verify_payment(array $S, string $pid): array {
 
 /* ---- order ka record (ek chhoti json file) ---- */
 function order_path(string $pid): string {
-  return __DIR__ . '/_private/orders/' . preg_replace('/[^A-Za-z0-9_]/','',$pid) . '.json';
+  return BASE . '/orders/' . preg_replace('/[^A-Za-z0-9_]/','',$pid) . '.json';
 }
 function order_read(string $pid): array {
   $f = order_path($pid);
@@ -102,7 +112,7 @@ function order_read(string $pid): array {
   return is_array($j) ? $j : [];
 }
 function order_write(string $pid, array $j): void {
-  $dir = __DIR__ . '/_private/orders';
+  $dir = BASE . '/orders';
   if (!is_dir($dir)) @mkdir($dir, 0700, true);
   @file_put_contents(order_path($pid), json_encode($j), LOCK_EX);
 }
@@ -174,9 +184,9 @@ if ($action === '' || $action === 'download') {
   if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
   if ($r['used'] >= MAX_DOWNLOAD) out(['ok'=>false,'reason'=>'limit_reached','max'=>MAX_DOWNLOAD], 429);
 
-  $path = __DIR__ . '/_private/notes/' . $r['info']['file'];
+  $path = BASE . '/notes/' . $r['info']['file'];
   $real = realpath($path);
-  $base = realpath(__DIR__ . '/_private/notes');
+  $base = realpath(BASE . '/notes');
   if ($real === false || $base === false || !str_starts_with($real, $base . DIRECTORY_SEPARATOR))
     out(['ok'=>false,'reason'=>'file_not_ready'], 503);
 

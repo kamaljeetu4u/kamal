@@ -17,9 +17,10 @@
 declare(strict_types=1);
 header('Content-Type: text/plain; charset=utf-8');
 
-$S = @include __DIR__ . '/_private/secrets.php';
+$BASE = is_dir(__DIR__ . '/../private') ? __DIR__ . '/../private' : __DIR__ . '/_private';
+$S = @include $BASE . '/secrets.php';
 if (!is_array($S) || empty($S['key_id']) || empty($S['key_secret'])) {
-  exit("ROKO: _private/secrets.php nahi mili ya usme keys nahi hain.\n");
+  exit("ROKO: secrets.php nahi mili ya usme keys nahi hain.\nDekha yahan: $BASE\n");
 }
 if (($_GET['go'] ?? '') !== '1') {
   exit("Chalane ke liye kholo:  make-links.php?go=1\n");
