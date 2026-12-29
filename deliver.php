@@ -161,6 +161,22 @@ $pid    = (string)($_GET['payment_id'] ?? $_GET['razorpay_payment_id'] ?? '');
 if ($action === 'health') out(['ok'=>true,'service'=>'bpharmnotes delivery']);
 
 
+/* Kaun se pack ready hain -- sirf naam aur size, koi file bahar nahi jaati. */
+if ($action === 'stock') {
+  $sem = []; $missing = [];
+  foreach (PACKS as $k => [$price, $file]) {
+    $f = BASE . '/notes/' . $file;
+    if (is_file($f) && filesize($f) > 1000) $sem[] = $k; else $missing[] = $k;
+  }
+  $subs = glob(BASE . '/notes/subjects/*.zip') ?: [];
+  out([
+    'ok'           => true,
+    'semester_packs' => count($sem) . ' / ' . count(PACKS),
+    'subject_zips'   => count($subs),
+    'missing'        => $missing,
+  ]);
+}
+
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(array_filter([
