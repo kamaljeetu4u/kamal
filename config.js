@@ -35,10 +35,10 @@ window.SITE = {
      Jo khaali chhoda, wo button neeche wale razorpay.me par chala jaayega
      (wahan student khud amount likhega).                                   */
   payLinks : {
-    subEng  : "",
-    subHing : "",
-    semEng  : "",
-    semHing : ""
+    subEng  : "https://rzp.io/rzp/gw9r1qTU",   // Rs 49  - ek subject, English
+    subHing : "https://rzp.io/rzp/DruVOca",    // Rs 69  - ek subject, English + Hinglish
+    semEng  : "https://rzp.io/rzp/IFIBt5r9",   // Rs 199 - poora semester, English
+    semHing : "https://rzp.io/rzp/jVXBCQQw"    // Rs 299 - poora semester, English + Hinglish
   },
 
   /* -- 3b. RAZORPAY.ME (backup) --
