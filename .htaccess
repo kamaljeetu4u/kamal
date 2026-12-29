@@ -15,6 +15,11 @@ RewriteRule ^_private/ - [F,L]
 <FilesMatch "\.(css|js|png|jpg|svg|woff2)$">
   Header set Cache-Control "public, max-age=604800"
 </FilesMatch>
+# config.js aur paylinks.json roz badal sakte hain -- inhe cache mat karo,
+# warna badlav logon tak hafton nahi pahunchega.
+<FilesMatch "^(config\.js|paylinks\.json|subjects\.json)$">
+  Header set Cache-Control "no-cache, must-revalidate, max-age=0"
+</FilesMatch>
 </IfModule>
 
 # saaf 404
