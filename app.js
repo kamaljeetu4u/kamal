@@ -296,6 +296,7 @@
     });
     wireCoupon();
     wireCart();
+    wireMotion();
 
     document.querySelectorAll('.fmtbtn').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.fmt === fmt ? 'true' : 'false');
@@ -428,6 +429,38 @@
     document.querySelectorAll('[data-mail]').forEach(function (a) {
       if (S.email) { a.href = 'mailto:' + S.email; a.textContent = S.email; }
       else { a.removeAttribute('href'); a.textContent = 'email abhi set nahi hai'; a.classList.add('todo'); }
+    });
+  }
+
+
+  /* ---------- chhoti chhoti harkatein ---------- */
+  function wireMotion() {
+    if (reduced()) return;
+
+    var bar = document.getElementById('prog');
+    if (bar) {
+      var tick = false;
+      window.addEventListener('scroll', function () {
+        if (tick) return;
+        tick = true;
+        requestAnimationFrame(function () {
+          var h = document.documentElement.scrollHeight - window.innerHeight;
+          bar.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
+          tick = false;
+        });
+      }, { passive: true });
+    }
+
+    /* price badle to halka sa uchhal */
+    document.querySelectorAll('.fmtbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('.amt').forEach(function (a) {
+          a.classList.remove('bump');
+          void a.offsetWidth;
+          a.classList.add('bump');
+          setTimeout(function () { a.classList.remove('bump'); }, 220);
+        });
+      });
     });
   }
 

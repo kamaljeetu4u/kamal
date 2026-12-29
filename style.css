@@ -120,3 +120,51 @@ footer a:hover{color:#fff}
 .rv.in{opacity:1;transform:none}
 #prog{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--grad);transition:width .08s linear}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#prog{display:none}}
+
+/* ======================= chalti-phirti site ======================= */
+/* Sab kuch prefers-reduced-motion ka samman karta hai: niche dekho. */
+
+/* padhne ki progress upar ek patli lakeer */
+#prog{position:fixed;top:0;left:0;height:3px;width:0;z-index:99;
+  background:linear-gradient(90deg,#54cc6c,#30a9a0,#1d7cc4);
+  transition:width .08s linear;box-shadow:0 0 10px rgba(45,170,140,.5)}
+
+/* nav link ke neeche line bhar jaati hai */
+.nav a{position:relative}
+.nav a:after{content:"";position:absolute;left:0;right:100%;bottom:-5px;height:2px;
+  background:linear-gradient(90deg,#54cc6c,#1d7cc4);border-radius:2px;
+  transition:right .26s cubic-bezier(.4,0,.2,1)}
+.nav a:hover:after{right:0}
+
+/* card chhoo kar uthta hai */
+.pc,.sem,.card,.fq details{transition:transform .22s ease,box-shadow .22s ease}
+.pc:hover,.card:hover{transform:translateY(-5px);box-shadow:0 22px 44px -26px rgba(24,35,31,.45)}
+.sem:hover{box-shadow:0 14px 30px -22px rgba(24,35,31,.4)}
+
+/* subject ki row par mouse jaaye to thodi aage khisakti hai */
+.srow{transition:background .18s ease,padding-left .18s ease}
+.srow:hover{background:var(--cream);padding-left:6px}
+
+/* button par halki chamak */
+.btn{position:relative;overflow:hidden}
+.btn:after{content:"";position:absolute;top:0;left:-85%;width:55%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.42),transparent);
+  transform:skewX(-20deg);transition:left .55s ease}
+.btn:hover:after{left:130%}
+.btn:active{transform:scale(.97)}
+
+/* headings ka gradient dheere dheere behta hai */
+em.hl{background-size:220% 100%;animation:flow 9s ease-in-out infinite}
+@keyframes flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+
+/* price ka number badalte waqt halka sa uchhalta hai */
+.amt{transition:transform .2s ease}
+.amt.bump{transform:scale(1.09)}
+
+@media (prefers-reduced-motion:reduce){
+  #prog{display:none}
+  .nav a:after{display:none}
+  .pc,.sem,.card,.srow,.btn,.amt,em.hl{transition:none;animation:none}
+  .pc:hover,.card:hover{transform:none}
+  .btn:after{display:none}
+}
