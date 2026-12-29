@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your notes are ready - bpharmnotes.com</title>
+<meta name="claude:search" content="The after-payment page of bpharmnotes.com. It checks the Razorpay payment with the site's delivery service and then shows a download button for the pack that was bought, or a WhatsApp fallback if the check fails. Simple navy confirmation screen with a tick and short instructions.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.tk{min-height:88vh;display:grid;place-items:center;padding:40px 20px;
+  background:radial-gradient(800px 380px at 50% -12%,#eaf3f1 0%,transparent 64%)}
+.tkcard{background:#fff;border:1px solid var(--line);border-radius:var(--rl);
+  padding:40px 36px;max-width:540px;width:100%;text-align:center;
+  box-shadow:0 24px 54px -28px rgba(13,27,42,.3)}
+.ic{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;margin:0 auto 20px}
+.ic.good{background:var(--grnbg);color:var(--grn2)}
+.ic.wait{background:#fff6e5;color:#b07d14}
+.ic svg{width:28px;height:28px}
+.tkcard h1{font-size:27px;margin-bottom:8px}
+.tkcard>p{color:var(--mut);margin:0 auto 24px;max-width:400px}
+.packname{display:inline-block;background:var(--bg);border:1px solid var(--line);
+  border-radius:7px;padding:8px 14px;font:600 14px/1 Inter,sans-serif;color:var(--ink);margin-bottom:24px}
+.steps{text-align:left;border-top:1px solid var(--line2);margin-top:28px;padding-top:22px;
+  font-size:14.5px;color:var(--mut)}
+.steps div{padding:6px 0 6px 24px;position:relative}
+.steps div:before{content:"";position:absolute;left:2px;top:14px;width:8px;height:5px;
+  border-left:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg)}
+.home{display:inline-block;margin-top:22px;color:var(--mut);font-size:14.5px}
+.spin{width:22px;height:22px;border:2px solid var(--line);border-top-color:var(--acc);
+  border-radius:50%;animation:sp .8s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.small{font-size:13.5px;color:var(--mut);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="tk"><div class="tkcard" id="card"><img src="assets/logo-192.png" alt="B.Pharm Notes" width="54" height="54" style="margin:0 auto 18px;display:block">
+  <div class="ic wait"><div class="spin"></div></div>
+  <h1 id="h">Checking your payment</h1>
+  <p id="msg">One moment &mdash; confirming your order.</p>
+</div></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var S = window.SITE || {};
+  var qs = new URLSearchParams(location.search);
+  var pack = qs.get('pack') || (location.hash || '').replace('#', '');
+  var pid  = qs.get('razorpay_payment_id') || qs.get('payment_id') || '';
+  var api  = (S.deliveryApi || '').replace(/\/+$/, '');
+  var card = document.getElementById('card');
+
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function waLink(t){return 'https://wa.me/'+(S.whatsapp||'')+'?text='+encodeURIComponent(t);}
+
+  function prettyPack(c) {
+    var m = /^sem(\d)-(eng|hing)$/.exec(c || '');
+    if (m) return 'Semester ' + m[1] + ' \u00b7 ' + (m[2] === 'hing' ? 'English + Hinglish' : 'English only');
+    var a = /^all-(eng|hing)$/.exec(c || '');
+    if (a) return 'Complete B.Pharm \u00b7 ' + (a[1] === 'hing' ? 'English + Hinglish' : 'English only');
+    var s = /^sub:([A-Z0-9]+)-(eng|hing)$/.exec(c || '');
+    if (s) return s[1] + ' \u00b7 ' + (s[2] === 'hing' ? 'English + Hinglish' : 'English only');
+    try {
+      var o = JSON.parse(localStorage.getItem('bpn_order') || 'null');
+      if (o && o.item) return o.item + ' \u00b7 ' + (o.fmt === 'hing' ? 'English + Hinglish' : 'English only');
+    } catch (e) {}
+    return 'Your order';
+  }
+
+  var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  var CHAT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C7 3 3 6.4 3 10.6c0 2.3 1.2 4.3 3.1 5.7L5.4 20l3.9-1.7c.9.2 1.8.3 2.7.3 5 0 9-3.4 9-7.6S17 3 12 3Z"/></svg>';
+
+  function ready(label, left) {
+    card.innerHTML =
+      '<div class="ic good">' + TICK + '</div>' +
+      '<h1>Payment received</h1>' +
+      '<p>Your notes are ready. Use the button below to download them.</p>' +
+      '<div class="packname">' + esc(label) + '</div><div>' +
+      '<a class="btn acc" id="dl" href="' + api + '/download?pack=' + encodeURIComponent(pack) +
+        '&payment_id=' + encodeURIComponent(pid) + '">Download your notes</a></div>' +
+      (left ? '<p class="small">This download is tied to your order. ' + left + ' more downloads remain &mdash; bookmark this page.</p>' : '') +
+      '<div class="steps">' +
+        '<div>The file is a ZIP &mdash; inside it, each unit is a separate PDF</div>' +
+        '<div>Opens on a phone or a laptop, and prints cleanly on A4</div>' +
+        '<div>Any trouble, <a href="' + waLink('I am having trouble downloading my notes. Payment id: ' + pid) + '">message on WhatsApp</a></div>' +
+      '</div>' +
+      '<a class="home" href="index.html">&larr; Back to the site</a>';
+  }
+
+  function fallback(title, line) {
+    card.innerHTML =
+      '<div class="ic wait">' + CHAT + '</div>' +
+      '<h1>' + esc(title) + '</h1>' +
+      '<p>' + esc(line) + '</p>' +
+      '<div class="packname">' + esc(prettyPack(pack)) + '</div><div>' +
+      '<a class="btn wa" href="' + waLink('I have completed payment. Pack: ' + prettyPack(pack) + (pid ? '. Payment id: ' + pid : '') + '. Please send the notes.') + '">Request the notes on WhatsApp</a></div>' +
+      '<p class="small">These are usually sent within a few minutes.</p>' +
+      '<a class="home" href="index.html">&larr; Back to the site</a>';
+  }
+
+  if (!api || !pack || !pid) {
+    fallback('One step left', 'Send your order details on WhatsApp and the notes come straight back.');
+    return;
+  }
+
+  fetch(api + '/check?pack=' + encodeURIComponent(pack) + '&payment_id=' + encodeURIComponent(pid))
+    .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+    .then(function (res) {
+      if (res.j && res.j.ok) ready(res.j.label || prettyPack(pack), res.j.left);
+      else if (res.j && res.j.reason === 'limit_reached') fallback('Download limit reached', 'This order has used all of its downloads. Message on WhatsApp and the files will be sent again.');
+      else if (res.j && res.j.reason === 'amount_short') fallback('The amount does not match', 'The payment did not match the price of this pack. Send the screenshot on WhatsApp and it will be sorted out.');
+      else fallback('Payment not confirmed yet', 'It may still be settling. Send the screenshot on WhatsApp and the notes will be sent right away.');
+    })
+    .catch(function () {
+      fallback('One step left', 'Send your order details on WhatsApp and the notes come straight back.');
+    });
+})();
+</script>
+</body>
+</html>

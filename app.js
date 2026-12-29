@@ -1,0 +1,302 @@
+/* bpharmnotes.com -- site logic. Isko edit karne ki zaroorat nahi. */
+(function () {
+  'use strict';
+
+  var S    = window.SITE || {};
+  var SEMS = window.SEMS || [];
+  var fmt  = 'hing';                       // 'eng' | 'hing'
+  var FMTNAME = { eng: 'English only', hing: 'English + Hinglish' };
+
+  /* ---------- helpers ---------- */
+  function wa(text) {
+    return 'https://wa.me/' + (S.whatsapp || '') + '?text=' + encodeURIComponent(text || 'Hi');
+  }
+  function rupee(n) { return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); }
+  function price(kind) {
+    var p = (S.price || {})[fmt] || {};
+    return p[kind] || 0;
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function reduced() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+    catch (e) { return false; }
+  }
+
+  /* ---------- link builders ---------- */
+  /* fixed-amount Payment Link if set, else the plain razorpay.me page */
+  function rzp(kind) {
+    var L = S.payLinks || {};
+    var key = (kind === 'semester')
+      ? (fmt === 'hing' ? 'semHing' : 'semEng')
+      : (fmt === 'hing' ? 'subHing' : 'subEng');
+    if (L[key]) return L[key];
+    return (S.razorpayMe || '').replace(/\/+$/, '');
+  }
+  function semLink(n) {
+    var p = (S.products || {})['sem' + n] || {};
+    if (p[fmt]) return p[fmt];                          // Payment Page -> poori automation
+    var r = rzp('semester');
+    if (r) return r;                                    // razorpay.me -> amount bhara hua
+    return wa('Semester ' + n + ' ka poora pack chahiye (' + FMTNAME[fmt] + ', ' + rupee(price('semester')) + ').');
+  }
+  function subLink(code, name) {
+    var p = (S.subjects || {})[code] || {};
+    if (p[fmt]) return p[fmt];
+    var r = rzp('subject');
+    if (r) return r;
+    return wa(code + ' ' + name + ' ke notes chahiye (' + FMTNAME[fmt] + ', ' + rupee(price('subject')) + ').');
+  }
+  function isAuto(link) {
+    return !!link && link.indexOf('wa.me') === -1 && link.indexOf('razorpay.me') === -1;
+  }
+
+  /* ---------- subject accordion ---------- */
+  var CHEV = '<svg class="ch" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">' +
+             '<path d="M8 10.6 2.6 5.2 3.8 4 8 8.2 12.2 4l1.2 1.2z"/></svg>';
+
+  function buildSubjects() {
+    var host = document.getElementById('semwrap');
+    if (!host) return;
+    var openNow = {};
+    host.querySelectorAll('details.sem').forEach(function (d) { openNow[d.dataset.sem] = d.open; });
+
+    host.innerHTML = SEMS.map(function (s) {
+      var rows = s.subs.map(function (x) {
+        var code = x[0], name = x[1];
+        var lnk = subLink(code, name);
+        return '<div class="srow" data-q="' + esc((code + ' ' + name).toLowerCase()) + '">' +
+                 '<span class="code">' + esc(code) + '</span>' +
+                 '<a class="nm" href="subject/' + esc(code) + '.html">' + esc(name) + '</a>' +
+                 '<a class="see" href="subject/' + esc(code) + '.html">Syllabus &amp; 3 free pages</a>' +
+                 '<a class="mini" href="' + esc(lnk) + '" data-order="' + esc(code + ' ' + name) + '">Buy ' + rupee(price('subject')) + '</a>' +
+               '</div>';
+      }).join('');
+
+      var isOpen = (s.n in openNow) ? openNow[s.n] : (s.n === 1);
+      var per = Math.round(price('semester') / s.subs.length);
+
+      return '<details class="sem" data-sem="' + s.n + '"' + (isOpen ? ' open' : '') + '>' +
+               '<summary><span class="sn">' + s.n + '</span> Semester ' + s.n +
+                 ' <em>' + s.subs.length + ' subjects</em>' + CHEV + '</summary>' +
+               '<div class="slist">' + rows + '</div>' +
+               '<div class="sembuy">' +
+                 '<span><b>Poora Semester ' + s.n + '</b> &mdash; ' + rupee(price('semester')) +
+                 ' <small>(per subject sirf ' + rupee(per) + ')</small></span>' +
+                 '<a class="mini wide2" href="' + esc(semLink(s.n)) + '" data-order="Semester ' + s.n + ' (full pack)">Buy full semester &rarr;</a>' +
+               '</div>' +
+             '</details>';
+    }).join('');
+  }
+
+  /* ---------- repaint prices / labels ---------- */
+  function tween(el, to) {
+    var from = parseInt((el.textContent || '').replace(/[^0-9]/g, ''), 10);
+    if (!from || from === to || reduced()) { el.textContent = rupee(to); return; }
+    var t0 = 0, dur = 420;
+    function step(ts) {
+      if (!t0) t0 = ts;
+      var p = Math.min((ts - t0) / dur, 1);
+      var e = 1 - Math.pow(1 - p, 3);
+      el.textContent = rupee(Math.round(from + (to - from) * e));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function paint() {
+    document.querySelectorAll('[data-price]').forEach(function (e) {
+      tween(e, price(e.getAttribute('data-price')));
+    });
+    document.querySelectorAll('[data-fmtname]').forEach(function (e) {
+      e.textContent = FMTNAME[fmt];
+    });
+    document.querySelectorAll('.fmtbtn').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.fmt === fmt ? 'true' : 'false');
+    });
+    try { localStorage.setItem('bpn_fmt', fmt); } catch (e) {}
+  }
+
+  /* ---------- search ---------- */
+  function wireSearch() {
+    var nav = document.getElementById('navq');
+    if (nav && !nav.dataset.wired) {
+      nav.dataset.wired = '1';
+      nav.addEventListener('input', function () {
+        var box2 = document.getElementById('q');
+        if (!box2) return;
+        box2.value = nav.value;
+        box2.dispatchEvent(new Event('input'));
+        if (nav.value.trim()) {
+          var s = document.getElementById('subjects');
+          if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+    var box = document.getElementById('q');
+    var none = document.getElementById('nores');
+    if (!box) return;
+    if (box.dataset.wired) return;
+    box.dataset.wired = '1';
+
+    box.addEventListener('input', function () {
+      var v = box.value.trim().toLowerCase();
+      var shown = 0;
+      document.querySelectorAll('#semwrap details.sem').forEach(function (d) {
+        var any = false;
+        d.querySelectorAll('.srow').forEach(function (r) {
+          var hit = !v || r.dataset.q.indexOf(v) > -1;
+          r.hidden = !hit;
+          if (hit) any = true;
+        });
+        d.hidden = !any;
+        if (any) shown++;
+        if (v && any) d.open = true;
+        if (!v) d.open = (d.dataset.sem === '1');
+      });
+      if (none) none.hidden = shown > 0;
+    });
+  }
+
+  /* ---------- counters ---------- */
+  function counters() {
+    var els = [].slice.call(document.querySelectorAll('[data-count]'));
+    if (!els.length || !('IntersectionObserver' in window)) return;
+    if (reduced()) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        io.unobserve(en.target);
+        var to = +en.target.dataset.count, t0 = 0;
+        function step(ts) {
+          if (!t0) t0 = ts;
+          var p = Math.min((ts - t0) / 1000, 1);
+          var v = Math.round(to * (1 - Math.pow(1 - p, 3)));
+          en.target.textContent = v.toLocaleString('en-IN');
+          if (p < 1) requestAnimationFrame(step);
+        }
+        en.target.textContent = '0';
+        requestAnimationFrame(step);
+      });
+    }, { threshold: 0.4 });
+    els.forEach(function (e) { io.observe(e); });
+  }
+
+  /* ---------- reveal ---------- */
+  function reveal() {
+    var els = [].slice.call(document.querySelectorAll('.rv'));
+    if (!els.length) return;
+    if (reduced() || !('IntersectionObserver' in window)) {
+      els.forEach(function (e) { e.classList.add('in'); });
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+    els.forEach(function (e) { io.observe(e); });
+  }
+
+  /* ---------- real student reviews (khaali ho to section chhupa rehta hai) ---------- */
+  function reviews() {
+    var list = Array.isArray(S.reviews) ? S.reviews.filter(function (r) { return r && r.text; }) : [];
+    var sec  = document.getElementById('reviews');
+    var wrap = document.getElementById('rwrap');
+    if (!sec || !wrap || !list.length) return;
+    wrap.innerHTML = list.slice(0, 9).map(function (r) {
+      var nm  = (r.name || '').trim();
+      var ini = nm ? nm.charAt(0).toUpperCase() : '\u2022';
+      return '<div class="rcard"><p>' + esc(r.text) + '</p>' +
+             '<div class="rwho"><span class="rini">' + esc(ini) + '</span>' +
+             '<span><b>' + esc(nm || 'Student') + '</b>' +
+             (r.meta ? '<small>' + esc(r.meta) + '</small>' : '') + '</span></div></div>';
+    }).join('');
+    sec.classList.add('on');
+  }
+
+  /* ---------- owner details into footer & policy pages ---------- */
+  function details() {
+    var y = document.getElementById('fyear');
+    if (y) y.textContent = new Date().getFullYear();
+
+    var em = document.getElementById('femail');
+    if (em) em.innerHTML = S.email ? 'Email: <a href="mailto:' + esc(S.email) + '">' + esc(S.email) + '</a>' : '';
+
+    var ow = document.getElementById('fowner');
+    if (ow && S.owner) {
+      ow.innerHTML = '&copy; <span>' + new Date().getFullYear() + '</span> ' + esc(S.owner) + ' &middot; ' + esc(S.brand || 'bpharmnotes.com');
+    }
+
+    document.querySelectorAll('[data-site]').forEach(function (e) {
+      var k = e.getAttribute('data-site');
+      var v = S[k];
+      if (v) { e.textContent = v; e.classList.remove('todo'); }
+      else   { e.classList.add('todo'); }
+    });
+    document.querySelectorAll('[data-mail]').forEach(function (a) {
+      if (S.email) { a.href = 'mailto:' + S.email; a.textContent = S.email; }
+      else { a.removeAttribute('href'); a.textContent = 'email abhi set nahi hai'; a.classList.add('todo'); }
+    });
+  }
+
+  /* ---------- boot ---------- */
+  function start() {
+    try {
+      var f = localStorage.getItem('bpn_fmt');
+      if (f === 'eng' || f === 'hing') fmt = f;
+    } catch (e) {}
+
+    document.querySelectorAll('.fmtbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (fmt === b.dataset.fmt) return;
+        fmt = b.dataset.fmt;
+        buildSubjects();
+        paint();
+        var box = document.getElementById('q');
+        if (box && box.value) box.dispatchEvent(new Event('input'));
+      });
+    });
+
+    document.querySelectorAll('[data-pay]').forEach(function (a) {
+      var L = S.payLinks || {};
+      var k = a.getAttribute('data-pay');
+      if (L[k]) a.href = L[k];
+      else if (S.razorpayMe) a.href = S.razorpayMe.replace(/\/+$/, '');
+      a.setAttribute('rel', 'noopener');
+    });
+
+    document.querySelectorAll('[data-wa]').forEach(function (a) {
+      a.href = wa(a.getAttribute('data-wa'));
+      a.setAttribute('rel', 'noopener');
+    });
+
+    document.addEventListener('click', function (ev) {
+      var a2 = ev.target.closest ? ev.target.closest('[data-order]') : null;
+      if (!a2) return;
+      try {
+        localStorage.setItem('bpn_order', JSON.stringify({
+          item: a2.getAttribute('data-order'),
+          fmt : fmt,
+          amt : a2.getAttribute('data-order').indexOf('Semester') === 0 ? price('semester') : price('subject'),
+          at  : Date.now()
+        }));
+      } catch (e) {}
+    }, true);
+
+    buildSubjects();
+    paint();
+    wireSearch();
+    counters();
+    reveal();
+    reviews();
+    details();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
