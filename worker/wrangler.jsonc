@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bpharmnotes-delivery",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "observability": { "enabled": true },
+
+  "vars": {
+    "ALLOW_ORIGIN": "https://bpharmnotes.com"
+  },
+
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "bpharmnotes-files"
+    }
+  ],
+
+  "kv_namespaces": [
+    {
+      "binding": "ORDERS",
+      "id": "bpharmnotes_orders"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# worker folder sirf Cloudflare ke liye hai -- website par nahi khulna chahiye
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^worker/ - [F,L]
+</IfModule>
+
+# PDF browser me khule, download na ho jaaye
+<IfModule mod_headers.c>
+<FilesMatch "\.pdf$">
+  Header set Content-Disposition inline
+  Header set Cache-Control "public, max-age=86400"
+</FilesMatch>
+<FilesMatch "\.(css|js|png|jpg|svg|woff2)$">
+  Header set Cache-Control "public, max-age=604800"
+</FilesMatch>
+</IfModule>
+
+# saaf 404
+ErrorDocument 404 /index.html
