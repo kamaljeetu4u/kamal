@@ -137,6 +137,98 @@
     document.addEventListener('click', couponClick, true);
   }
 
+
+  /* ---------- kai subject ek saath ---------- */
+  var CART = [];
+  try { CART = JSON.parse(sessionStorage.getItem('bpn_cart') || '[]') || []; } catch (e) {}
+  var MAXSUBS = 8;
+
+  function cartSave() {
+    try { sessionStorage.setItem('bpn_cart', JSON.stringify(CART)); } catch (e) {}
+  }
+
+  function cartKey() {
+    var c = CART.slice().sort();
+    return 'multi:' + c.join(',') + '-' + (fmt === 'hing' ? 'hing' : 'eng');
+  }
+
+  /* Ek hi semester ke 5+ subject? Tab semester pack sasta padta hai -- bata dena chahiye. */
+  function cheaperSem() {
+    for (var i = 0; i < SEMS.length; i++) {
+      var codes = SEMS[i].subs.map(function (x) { return x[0]; });
+      var hit = CART.filter(function (c) { return codes.indexOf(c) > -1; });
+      if (hit.length >= 2 && hit.length === CART.length &&
+          CART.length * price('subject') > price('semester')) return SEMS[i].n;
+    }
+    return 0;
+  }
+
+  function cartPaint() {
+    var bar = document.getElementById('cartbar');
+    if (!bar) return;
+    if (!CART.length) { bar.classList.remove('on'); return; }
+    var total = CART.length * price('subject');
+    var sem   = cheaperSem();
+    bar.classList.add('on');
+    bar.querySelector('.cbtext').innerHTML =
+      '<b>' + CART.length + ' subject</b> chune &middot; ' + rupee(total) +
+      (sem ? '<small>Semester ' + sem + ' ka poora pack ' + rupee(price('semester')) +
+             ' me pad jaata hai &mdash; sasta.</small>' : '');
+    bar.querySelector('.cbbuy').textContent = 'Buy ' + rupee(total);
+  }
+
+  function cartToggle(code, on) {
+    var i = CART.indexOf(code);
+    if (on && i === -1) {
+      if (CART.length >= MAXSUBS) return false;
+      CART.push(code);
+    }
+    if (!on && i > -1) CART.splice(i, 1);
+    cartSave(); cartPaint();
+    return true;
+  }
+
+  function cartBuy() {
+    if (CART.length < 2) return;
+    var bar = document.getElementById('cartbar');
+    var btn = bar.querySelector('.cbbuy');
+    var was = btn.textContent;
+    btn.textContent = 'Ek second...';
+    fetch(api() + '?a=buy&pack=' + encodeURIComponent(cartKey()) +
+          (COUPON && COUPON.code ? '&coupon=' + encodeURIComponent(COUPON.code) : ''))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        btn.textContent = was;
+        if (j && j.ok && j.url) window.location.href = j.url;
+        else window.location.href = wa('Mujhe ye subjects chahiye: ' + CART.join(', ') +
+                                       ' (' + FMTNAME[fmt] + ').');
+      })
+      .catch(function () {
+        btn.textContent = was;
+        window.location.href = wa('Mujhe ye subjects chahiye: ' + CART.join(', ') + '.');
+      });
+  }
+
+  function wireCart() {
+    document.addEventListener('change', function (e) {
+      var b = e.target;
+      if (!b.classList || !b.classList.contains('pickbox')) return;
+      if (!cartToggle(b.value, b.checked)) {
+        b.checked = false;
+        alert('Ek baar me ' + MAXSUBS + ' subject tak. Isse zyada chahiye to poora semester pack sasta padega.');
+      }
+    });
+    var bar = document.getElementById('cartbar');
+    if (bar) {
+      bar.querySelector('.cbbuy').addEventListener('click', cartBuy);
+      bar.querySelector('.cbclr').addEventListener('click', function () {
+        CART = []; cartSave(); cartPaint();
+        document.querySelectorAll('.pickbox').forEach(function (b) { b.checked = false; });
+      });
+    }
+    cartPaint();
+  }
+
   /* ---------- subject accordion ---------- */
   var CHEV = '<svg class="ch" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">' +
              '<path d="M8 10.6 2.6 5.2 3.8 4 8 8.2 12.2 4l1.2 1.2z"/></svg>';
@@ -153,10 +245,14 @@
         var lnk = subLink(code, name);
         var pk  = packKey('subject', null, code);
         return '<div class="srow" data-q="' + esc((code + ' ' + name).toLowerCase()) + '">' +
+                 '<label class="pick" title="Ise bhi lena hai">' +
+                   '<input type="checkbox" class="pickbox" value="' + esc(code) + '"' +
+                   (CART.indexOf(code) > -1 ? ' checked' : '') + '>' +
+                 '</label>' +
                  '<span class="code">' + esc(code) + '</span>' +
                  '<a class="nm" href="subject/' + esc(code) + '.html">' + esc(name) + '</a>' +
                  '<a class="see" href="subject/' + esc(code) + '.html">Syllabus &amp; 3 free pages</a>' +
-                 '<a class="mini" href="' + esc(lnk) + '" data-order="' + esc(code + ' ' + name) + '">Buy ' + rupee(price('subject')) + '</a>' +
+                 '<a class="mini" href="' + esc(lnk) + '" data-packkey="' + esc(pk) + '" data-order="' + esc(code + ' ' + name) + '">Buy ' + rupee(price('subject')) + '</a>' +
                '</div>';
       }).join('');
 
@@ -199,6 +295,7 @@
       e.textContent = FMTNAME[fmt];
     });
     wireCoupon();
+    wireCart();
 
     document.querySelectorAll('.fmtbtn').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.fmt === fmt ? 'true' : 'false');
@@ -347,6 +444,7 @@
         fmt = b.dataset.fmt;
         buildSubjects();
         paint();
+        cartPaint();
         var box = document.getElementById('q');
         if (box && box.value) box.dispatchEvent(new Event('input'));
       });
@@ -399,6 +497,7 @@
         LINKS = j;
         buildSubjects();
         paint();
+        cartPaint();
         var box = document.getElementById('q');
         if (box && box.value) box.dispatchEvent(new Event('input'));
       })

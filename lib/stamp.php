@@ -59,3 +59,25 @@ function stamp_zip(string $srcZip, string $outZip, string $line): bool {
   $in->close();
   return $out->close();
 }
+
+/* Kai zip ek me: har subject apne folder me, har PDF par mohar. */
+function stamp_many(array $srcZips, string $outZip, string $line): bool {
+  $out = new ZipArchive();
+  if ($out->open($outZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) return false;
+  foreach ($srcZips as $src) {
+    $folder = preg_replace('/\.zip$/i', '', basename($src));
+    $in = new ZipArchive();
+    if ($in->open($src) !== true) continue;
+    for ($i = 0; $i < $in->numFiles; $i++) {
+      $name = $in->getNameIndex($i);
+      if ($name === false || str_ends_with($name, '/')) continue;
+      $data = $in->getFromIndex($i);
+      if ($data === false) continue;
+      if (strtolower(substr($name, -4)) === '.pdf') $data = stamp_pdf($data, $line);
+      $out->addFromString($folder . '/' . basename($name), $data);
+      unset($data);
+    }
+    $in->close();
+  }
+  return $out->close();
+}

@@ -46,6 +46,7 @@ const PACKS = [
 ];
 const SUB_PRICE   = ['eng'=>49, 'hing'=>69];
 const MAX_DOWNLOAD = 6;
+const MAX_SUBJECTS = 8;   /* isse zyada par semester pack hi sasta padta hai */
 
 function out(array $j, int $code = 200): never {
   http_response_code($code);
@@ -55,11 +56,32 @@ function out(array $j, int $code = 200): never {
 
 /* ---- pack parse karo ---- */
 function resolve_pack(string $pack): ?array {
-  if (strlen($pack) > 40) return null;
+  if (strlen($pack) > 140) return null;
   if (isset(PACKS[$pack])) {
     [$price, $file] = PACKS[$pack];
     return ['price'=>$price, 'file'=>$file, 'key'=>$pack, 'label'=>label_for($pack)];
   }
+  /* Kai subject ek saath: multi:BP104T,BP203T-hing */
+  if (preg_match('/^multi:([A-Z0-9,]{5,120})-(eng|hing)$/', $pack, $m)) {
+    $codes = array_values(array_unique(array_filter(explode(',', $m[1]))));
+    sort($codes);
+    if (count($codes) < 2 || count($codes) > MAX_SUBJECTS) return null;
+    $suffix = $m[2] === 'hing' ? 'English-Hinglish' : 'English';
+    $files = [];
+    foreach ($codes as $c) {
+      if (!preg_match('/^[A-Z]{2,4}\d{3}[A-Z]{0,2}$/', $c)) return null;
+      $files[] = 'subjects/' . $c . '-' . $suffix . '.zip';
+    }
+    return [
+      'price' => SUB_PRICE[$m[2]] * count($codes),
+      'file'  => $files[0],
+      'files' => $files,
+      'key'   => 'multi:' . implode(',', $codes) . '-' . $m[2],
+      'label' => count($codes) . ' subjects - ' .
+                 ($m[2] === 'hing' ? 'English + Hinglish' : 'English only'),
+    ];
+  }
+
   if (preg_match('/^sub:([A-Z]{2,4}\d{3}[A-Z]{0,2})-(eng|hing)$/', $pack, $m)) {
     $suffix = $m[2] === 'hing' ? 'English-Hinglish' : 'English';
     return [
@@ -206,11 +228,13 @@ if ($action === 'coupon' || $action === 'buy') {
   if (!$info) out(['ok'=>false,'reason'=>'unknown_pack'], 400);
 
   $code = strtoupper(trim((string)($_GET['coupon'] ?? $_GET['code'] ?? '')));
-  $c    = coupon_find($code);
-  if (!$c) out(['ok'=>false,'reason'=>'no_such_coupon'], 404);
+  $c    = $code === '' ? null : coupon_find($code);
+  if ($action === 'coupon' && !$c) out(['ok'=>false,'reason'=>'no_such_coupon'], 404);
+  if ($code !== '' && !$c && $action === 'buy') $code = '';   /* coupon na chale to poora daam */
 
-  $now = coupon_price((int)$info['price'], (int)$c['off']);
-  $reply = ['ok'=>true,'code'=>$code,'off'=>(int)$c['off'],
+  $off = $c ? (int)$c['off'] : 0;
+  $now = $off > 0 ? coupon_price((int)$info['price'], $off) : (int)$info['price'];
+  $reply = ['ok'=>true,'code'=>$code,'off'=>$off,
             'was'=>(int)$info['price'],'now'=>$now,'label'=>$info['label']];
 
   if ($action === 'coupon') out($reply);
@@ -218,10 +242,11 @@ if ($action === 'coupon' || $action === 'buy') {
   $body = [
     'amount'          => $now * 100,
     'currency'        => 'INR',
-    'description'     => $info['label'] . ' (' . $code . ')',
+    'description'     => $info['label'] . ($code !== '' ? ' (' . $code . ')' : ''),
     'callback_url'    => 'https://bpharmnotes.com/thanks.html?pack=' . rawurlencode($info['key']),
     'callback_method' => 'get',
-    'notes'           => ['pack'=>$info['key'], 'paise'=>(string)($now*100), 'coupon'=>$code],
+    'notes'           => ['pack'=>$info['key'], 'paise'=>(string)($now*100)] +
+                         ($code !== '' ? ['coupon'=>$code] : []),
   ];
   $ch = curl_init('https://api.razorpay.com/v1/payment_links');
   curl_setopt_array($ch, [
@@ -257,11 +282,17 @@ if ($action === '' || $action === 'download') {
   if ($r['used'] >= MAX_DOWNLOAD) out(['ok'=>false,'reason'=>'limit_reached','max'=>MAX_DOWNLOAD], 429);
   $stored = order_read($pid);
 
-  $path = BASE . '/notes/' . $r['info']['file'];
-  $real = realpath($path);
-  $base = realpath(BASE . '/notes');
-  if ($real === false || $base === false || !str_starts_with($real, $base . DIRECTORY_SEPARATOR))
-    out(['ok'=>false,'reason'=>'file_not_ready'], 503);
+  /* Ek pack = ek zip; kai subject = kai zip, sab ek me jud jaati hain. */
+  $base  = realpath(BASE . '/notes');
+  $wants = $r['info']['files'] ?? [$r['info']['file']];
+  $reals = [];
+  foreach ($wants as $w) {
+    $rp = realpath(BASE . '/notes/' . $w);
+    if ($rp === false || $base === false || !str_starts_with($rp, $base . DIRECTORY_SEPARATOR))
+      out(['ok'=>false,'reason'=>'file_not_ready'], 503);
+    $reals[] = $rp;
+  }
+  $real = $reals[0];
 
   /* Kharidar ka naam aur number har page par. Isse leak karne wala pakda jaata hai. */
   $buyer = [
@@ -300,14 +331,20 @@ if ($action === '' || $action === 'download') {
   @set_time_limit(300);
   require_once __DIR__ . '/lib/vendor/autoload.php';
   require_once __DIR__ . '/lib/stamp.php';
-  if (stamp_zip($real, $tmp, stamp_line($buyer)) && is_file($tmp) && filesize($tmp) > 1000) {
+  $made = (count($reals) > 1)
+        ? stamp_many($reals, $tmp, stamp_line($buyer))
+        : stamp_zip($real, $tmp, stamp_line($buyer));
+  if ($made && is_file($tmp) && filesize($tmp) > 1000) {
     $serve = $tmp;
   } else {
     @unlink($tmp);
     $tmp = null;
+    if (count($reals) > 1) out(['ok'=>false,'reason'=>'pack_build_failed'], 500);
   }
 
-  $name = preg_replace('/[^A-Za-z0-9._-]/', '', basename($real));
+  $name = (count($reals) > 1)
+        ? ('BPharm-Notes-' . count($reals) . '-subjects.zip')
+        : preg_replace('/[^A-Za-z0-9._-]/', '', basename($real));
   header('Content-Type: application/zip');
   header('Content-Disposition: attachment; filename="' . $name . '"');
   header('Content-Length: ' . filesize($serve));
