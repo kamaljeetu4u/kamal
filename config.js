@@ -9,7 +9,7 @@ window.SITE = {
   owner    : "",                      // poora naam, jaise "Kamal Jeet Khalsa"
   brand    : "bpharmnotes.com",
   email    : "help@bpharmnotes.com",
-  whatsapp : "918979024991",          // country code ke saath, + ke bina
+  whatsapp : "918057735571",          // country code ke saath, + ke bina
   city     : "",                      // jaise "Bareilly, Uttar Pradesh"
   address  : "",                      // poora address (policy page ke liye zaroori hai)
 
