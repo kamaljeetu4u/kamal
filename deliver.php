@@ -103,7 +103,11 @@ function verify_payment(array $S, string $pid): array {
       return ['ok'=>false,'reason'=>'payment_not_found'];
     }
   }
-  if ($code !== 200)      return ['ok'=>false,'reason'=>'gateway_error'];
+  if ($code !== 200) {
+    $e = json_decode((string)$res, true);
+    return ['ok'=>false,'reason'=>'gateway_error','http'=>$code,
+            'says'=>(string)($e['error']['description'] ?? '')];
+  }
   $p = json_decode((string)$body, true);
   if (!is_array($p))      return ['ok'=>false,'reason'=>'gateway_error'];
   if (($p['status'] ?? '') !== 'captured') return ['ok'=>false,'reason'=>'not_captured'];
