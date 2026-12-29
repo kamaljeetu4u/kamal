@@ -66,6 +66,77 @@
     return !!link && link.indexOf('wa.me') === -1 && link.indexOf('razorpay.me') === -1;
   }
 
+
+  /* ---------- coupon ---------- */
+  var COUPON = null;
+  try { COUPON = JSON.parse(sessionStorage.getItem('bpn_coupon') || 'null'); } catch (e) {}
+
+  function api() { return ROOT + (S.deliveryApi || 'deliver.php'); }
+
+  function couponNote(msg, good) {
+    var el = document.getElementById('cpnmsg');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'cpnmsg ' + (good ? 'good' : 'bad');
+  }
+
+  function samplePack() { return packKey('subject', null, 'BP104T'); }
+
+  function applyCoupon() {
+    var box = document.getElementById('cpncode');
+    if (!box) return;
+    var code = (box.value || '').trim().toUpperCase();
+    if (!code) { couponNote('Pehle code likho.', false); return; }
+    couponNote('Dekh rahe hain...', true);
+    fetch(api() + '?a=coupon&pack=' + encodeURIComponent(samplePack()) + '&code=' + encodeURIComponent(code))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok) {
+          COUPON = { code: j.code, off: j.off };
+          try { sessionStorage.setItem('bpn_coupon', JSON.stringify(COUPON)); } catch (e) {}
+          couponNote(j.code + ' laga diya \u2014 har pack par ' + j.off + '% chhoot. Ab koi bhi Buy dabao.', true);
+        } else {
+          COUPON = null;
+          try { sessionStorage.removeItem('bpn_coupon'); } catch (e) {}
+          couponNote(j && j.reason === 'no_such_coupon'
+            ? 'Ye code nahi chal raha, ya khatam ho gaya.'
+            : 'Code lag nahi paya. Dobara dekho.', false);
+        }
+      })
+      .catch(function () { couponNote('Abhi check nahi ho paya. Thodi der me dekho.', false); });
+  }
+
+  /* Coupon laga ho to har Buy button us daam ka naya link banwata hai. */
+  function couponClick(ev) {
+    if (!COUPON) return;
+    var a = ev.target.closest ? ev.target.closest('a[data-packkey],a[data-pack]') : null;
+    if (!a) return;
+    var pk = a.getAttribute('data-packkey') || a.getAttribute('data-pack');
+    if (!pk) return;
+    ev.preventDefault();
+    var old = a.textContent;
+    a.textContent = 'Ek second...';
+    fetch(api() + '?a=buy&pack=' + encodeURIComponent(pk) + '&coupon=' + encodeURIComponent(COUPON.code))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        a.textContent = old;
+        if (j && j.ok && j.url) window.location.href = j.url;
+        else window.location.href = a.href;        /* coupon na chale to poora daam */
+      })
+      .catch(function () { a.textContent = old; window.location.href = a.href; });
+  }
+
+  function wireCoupon() {
+    var go = document.getElementById('cpngo');
+    var box = document.getElementById('cpncode');
+    if (go) go.addEventListener('click', applyCoupon);
+    if (box) box.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); }
+    });
+    if (COUPON && COUPON.code) couponNote(COUPON.code + ' laga hua hai \u2014 ' + COUPON.off + '% chhoot.', true);
+    document.addEventListener('click', couponClick, true);
+  }
+
   /* ---------- subject accordion ---------- */
   var CHEV = '<svg class="ch" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">' +
              '<path d="M8 10.6 2.6 5.2 3.8 4 8 8.2 12.2 4l1.2 1.2z"/></svg>';
@@ -80,6 +151,7 @@
       var rows = s.subs.map(function (x) {
         var code = x[0], name = x[1];
         var lnk = subLink(code, name);
+        var pk  = packKey('subject', null, code);
         return '<div class="srow" data-q="' + esc((code + ' ' + name).toLowerCase()) + '">' +
                  '<span class="code">' + esc(code) + '</span>' +
                  '<a class="nm" href="subject/' + esc(code) + '.html">' + esc(name) + '</a>' +
@@ -98,7 +170,7 @@
                '<div class="sembuy">' +
                  '<span><b>Poora Semester ' + s.n + '</b> &mdash; ' + rupee(price('semester')) +
                  ' <small>(per subject sirf ' + rupee(per) + ')</small></span>' +
-                 '<a class="mini wide2" href="' + esc(semLink(s.n)) + '" data-order="Semester ' + s.n + ' (full pack)">Buy full semester &rarr;</a>' +
+                 '<a class="mini wide2" href="' + esc(semLink(s.n)) + '" data-packkey="' + esc(packKey('semester', s.n)) + '" data-order="Semester ' + s.n + ' (full pack)">Buy full semester &rarr;</a>' +
                '</div>' +
              '</details>';
     }).join('');
@@ -126,6 +198,8 @@
     document.querySelectorAll('[data-fmtname]').forEach(function (e) {
       e.textContent = FMTNAME[fmt];
     });
+    wireCoupon();
+
     document.querySelectorAll('.fmtbtn').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.fmt === fmt ? 'true' : 'false');
     });

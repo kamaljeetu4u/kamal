@@ -139,8 +139,13 @@ function check_order(array $S, ?string $pack, ?string $pid): array {
   $v = verify_payment($S, $pid);
   if (!$v['ok']) return ['ok'=>false,'reason'=>$v['reason'],'code'=>$v['reason']==='bad_payment_id'?400:402];
 
+  /* Poora daam chahiye -- sirf tab kam chalega jab link hi coupon ke saath
+     banaya gaya tha aur wo kam daam link ke apne notes me likha hai. */
   $paise = (int)($v['payment']['amount'] ?? 0);
-  if ($paise + 1 < $info['price'] * 100) return ['ok'=>false,'reason'=>'amount_short','code'=>402];
+  $want  = $info['price'] * 100;
+  $noted_paise = (int)($v['payment']['notes']['paise'] ?? 0);
+  if ($noted_paise > 0 && $noted_paise < $want) $want = $noted_paise;
+  if ($paise + 1 < $want) return ['ok'=>false,'reason'=>'amount_short','code'=>402];
 
   $rec = order_read($pid);
   if (!empty($rec['pack']) && $rec['pack'] !== $info['key'])
@@ -177,6 +182,66 @@ if ($action === 'stock') {
   ]);
 }
 
+/* Coupon ki jaanch aur coupon wala payment link. */
+function coupon_find(string $code): ?array {
+  if (!preg_match('/^[A-Z0-9]{3,20}$/', $code)) return null;
+  $file = BASE . '/coupons.php';
+  $all  = is_file($file) ? (require $file) : [];
+  $c    = is_array($all) ? ($all[$code] ?? null) : null;
+  if (!is_array($c)) return null;
+  if (!empty($c['until']) && strtotime((string)$c['until']) < time()) return null;
+  $usedFile = BASE . '/coupon-use.json';
+  $used = is_file($usedFile) ? (json_decode((string)file_get_contents($usedFile), true) ?: []) : [];
+  if (!empty($c['max']) && (int)($used[$code] ?? 0) >= (int)$c['max']) return null;
+  $c['off'] = max(0, min(90, (int)($c['off'] ?? 0)));   /* 90% se zyada chhoot nahi */
+  return $c;
+}
+function coupon_price(int $price, int $off): int {
+  $n = (int) round($price * (100 - $off) / 100);
+  return max(10, $n);                                   /* Razorpay ki sabse chhoti rakam */
+}
+
+if ($action === 'coupon' || $action === 'buy') {
+  $info = $pack ? resolve_pack($pack) : null;
+  if (!$info) out(['ok'=>false,'reason'=>'unknown_pack'], 400);
+
+  $code = strtoupper(trim((string)($_GET['coupon'] ?? $_GET['code'] ?? '')));
+  $c    = coupon_find($code);
+  if (!$c) out(['ok'=>false,'reason'=>'no_such_coupon'], 404);
+
+  $now = coupon_price((int)$info['price'], (int)$c['off']);
+  $reply = ['ok'=>true,'code'=>$code,'off'=>(int)$c['off'],
+            'was'=>(int)$info['price'],'now'=>$now,'label'=>$info['label']];
+
+  if ($action === 'coupon') out($reply);
+
+  $body = [
+    'amount'          => $now * 100,
+    'currency'        => 'INR',
+    'description'     => $info['label'] . ' (' . $code . ')',
+    'callback_url'    => 'https://bpharmnotes.com/thanks.html?pack=' . rawurlencode($info['key']),
+    'callback_method' => 'get',
+    'notes'           => ['pack'=>$info['key'], 'paise'=>(string)($now*100), 'coupon'=>$code],
+  ];
+  $ch = curl_init('https://api.razorpay.com/v1/payment_links');
+  curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST           => true,
+    CURLOPT_USERPWD        => $S['key_id'] . ':' . $S['key_secret'],
+    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+    CURLOPT_POSTFIELDS     => json_encode($body),
+    CURLOPT_TIMEOUT        => 20,
+  ]);
+  $res  = curl_exec($ch);
+  $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  curl_close($ch);
+  $j = json_decode((string)$res, true);
+  if ($http !== 200 || empty($j['short_url'])) out(['ok'=>false,'reason'=>'link_failed'], 502);
+
+  $reply['url'] = $j['short_url'];
+  out($reply);
+}
+
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(array_filter([
@@ -205,6 +270,17 @@ if ($action === '' || $action === 'download') {
   ];
   $buyer['name'] = preg_replace('/[^\p{L}\p{N} .\'-]/u', '', $buyer['name']);
   $buyer['name'] = trim(mb_substr($buyer['name'], 0, 48));
+
+  /* Coupon tabhi gina jaata hai jab paisa sach me aaya -- link banane par nahi. */
+  if ((int)($stored['count'] ?? 0) === 0) {
+    $usedCode = strtoupper((string)($r['payment']['notes']['coupon'] ?? ''));
+    if ($usedCode !== '') {
+      $uf = BASE . '/coupon-use.json';
+      $u  = is_file($uf) ? (json_decode((string)file_get_contents($uf), true) ?: []) : [];
+      $u[$usedCode] = (int)($u[$usedCode] ?? 0) + 1;
+      @file_put_contents($uf, json_encode($u), LOCK_EX);
+    }
+  }
 
   order_write($pid, [
     'pack'    => $r['info']['key'],
