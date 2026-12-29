@@ -247,7 +247,12 @@
       var k = e.getAttribute('data-site');
       var v = S[k];
       if (v) { e.textContent = v; e.classList.remove('todo'); }
-      else   { e.classList.add('todo'); }
+      else   { e.textContent = ''; e.classList.add('todo'); }
+    });
+    /* Jo detail abhi bhari nahi hai, uska poora hissa chhupa do --
+       adhoora placeholder dikhne se accha hai kuch na dikhe. */
+    document.querySelectorAll('[data-ifsite]').forEach(function (e) {
+      if (!S[e.getAttribute('data-ifsite')]) e.style.display = 'none';
     });
     document.querySelectorAll('[data-mail]').forEach(function (a) {
       if (S.email) { a.href = 'mailto:' + S.email; a.textContent = S.email; }
