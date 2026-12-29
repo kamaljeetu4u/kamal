@@ -97,14 +97,14 @@ function verify_payment(array $S, string $pid): array {
      matlab ek hi hai: aisa koi payment hai hi nahi. */
   if ($code === 404) return ['ok'=>false,'reason'=>'payment_not_found'];
   if ($code === 400) {
-    $e = json_decode((string)$res, true);
+    $e = json_decode((string)$body, true);
     $msg = strtolower((string)($e['error']['description'] ?? ''));
     if (str_contains($msg, 'does not exist') || str_contains($msg, 'not a valid id')) {
       return ['ok'=>false,'reason'=>'payment_not_found'];
     }
   }
   if ($code !== 200) {
-    $e = json_decode((string)$res, true);
+    $e = json_decode((string)$body, true);
     return ['ok'=>false,'reason'=>'gateway_error','http'=>$code,
             'says'=>(string)($e['error']['description'] ?? '')];
   }
@@ -188,7 +188,10 @@ if ($action === 'keytest') {
 
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
-  if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
+  if (!$r['ok']) out(array_filter([
+      'ok'=>false, 'reason'=>$r['reason'],
+      'http'=>$r['http'] ?? null, 'says'=>$r['says'] ?? null,
+    ], fn($v) => $v !== null), $r['code'] ?? 402);
   out(['ok'=>true,'label'=>$r['info']['label'],'left'=>max(0, MAX_DOWNLOAD - $r['used'])]);
 }
 
