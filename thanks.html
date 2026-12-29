@@ -36,6 +36,11 @@
   border-radius:50%;animation:sp .8s linear infinite;margin:0 auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 .small{font-size:13.5px;color:var(--mut);margin-top:14px}
+.nml{display:block;font-size:13px;color:#8aa0bb;margin:18px 0 7px;text-align:left}
+.nin{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:11px;border:1px solid rgba(255,255,255,.18);
+     background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:15px;margin-bottom:16px}
+.nin:focus{outline:none;border-color:#4cc46f;background:rgba(255,255,255,.1)}
+.nin::placeholder{color:#7d93ad}
 </style>
 </head>
 <body>
@@ -80,9 +85,11 @@
       '<div class="ic good">' + TICK + '</div>' +
       '<h1>Payment received</h1>' +
       '<p>Your notes are ready. Use the button below to download them.</p>' +
-      '<div class="packname">' + esc(label) + '</div><div>' +
-      '<a class="btn acc" id="dl" href="' + api + '?a=download&pack=' + encodeURIComponent(pack) +
-        '&payment_id=' + encodeURIComponent(pid) + '">Download your notes</a></div>' +
+      '<div class="packname">' + esc(label) + '</div>' +
+      '<label class="nml" for="bname">Your name &mdash; it is printed on every page of your notes</label>' +
+      '<input id="bname" class="nin" type="text" maxlength="48" autocomplete="name" placeholder="Full name">' +
+      '<div>' +
+      '<a class="btn acc" id="dl" href="#">Download your notes</a></div>' +
       (left ? '<p class="small">This download is tied to your order. ' + left + ' more downloads remain &mdash; bookmark this page.</p>' : '') +
       '<div class="steps">' +
         '<div>The file is a ZIP &mdash; inside it, each unit is a separate PDF</div>' +
@@ -90,6 +97,25 @@
         '<div>Any trouble, <a href="' + waLink('I am having trouble downloading my notes. Payment id: ' + pid) + '">message on WhatsApp</a></div>' +
       '</div>' +
       '<a class="home" href="index.html">&larr; Back to the site</a>';
+
+    var nameBox = document.getElementById('bname');
+    var dl      = document.getElementById('dl');
+    try { nameBox.value = localStorage.getItem('bpn_name') || ''; } catch (e) {}
+    function link() {
+      var n = (nameBox.value || '').trim();
+      try { localStorage.setItem('bpn_name', n); } catch (e) {}
+      return api + '?a=download&pack=' + encodeURIComponent(pack) +
+             '&payment_id=' + encodeURIComponent(pid) +
+             (n ? '&name=' + encodeURIComponent(n) : '');
+    }
+    dl.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (!(nameBox.value || '').trim()) { nameBox.focus(); return; }
+      window.location.href = link();
+    });
+    nameBox.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); dl.click(); }
+    });
   }
 
   function fallback(title, line) {

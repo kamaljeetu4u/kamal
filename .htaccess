@@ -3,6 +3,7 @@
 RewriteEngine On
 RewriteRule ^worker/ - [F,L]
 RewriteRule ^_private/ - [F,L]
+  RewriteRule ^lib/ - [F,L]
 </IfModule>
 
 # PDF browser me khule, download na ho jaaye

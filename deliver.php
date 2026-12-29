@@ -213,6 +213,7 @@ if ($action === '' || $action === 'download') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
   if ($r['used'] >= MAX_DOWNLOAD) out(['ok'=>false,'reason'=>'limit_reached','max'=>MAX_DOWNLOAD], 429);
+  $stored = order_read($pid);
 
   $path = BASE . '/notes/' . $r['info']['file'];
   $real = realpath($path);
@@ -220,22 +221,47 @@ if ($action === '' || $action === 'download') {
   if ($real === false || $base === false || !str_starts_with($real, $base . DIRECTORY_SEPARATOR))
     out(['ok'=>false,'reason'=>'file_not_ready'], 503);
 
+  /* Kharidar ka naam aur number har page par. Isse leak karne wala pakda jaata hai. */
+  $buyer = [
+    'name'    => trim((string)($_GET['name'] ?? ($stored['name'] ?? ''))),
+    'contact' => (string)($r['payment']['contact'] ?? ''),
+  ];
+  $buyer['name'] = preg_replace('/[^\p{L}\p{N} .\'-]/u', '', $buyer['name']);
+  $buyer['name'] = trim(mb_substr($buyer['name'], 0, 48));
+
   order_write($pid, [
     'pack'    => $r['info']['key'],
     'count'   => $r['used'] + 1,
     'amount'  => ((int)($r['payment']['amount'] ?? 0)) / 100,
-    'contact' => $r['payment']['contact'] ?? '',
+    'contact' => $buyer['contact'],
     'email'   => $r['payment']['email'] ?? '',
+    'name'    => $buyer['name'],
     'at'      => gmdate('c'),
   ]);
+
+  $serve = $real;
+  $tmpdir = BASE . '/tmp';
+  if (!is_dir($tmpdir)) @mkdir($tmpdir, 0700, true);
+  $tmp = $tmpdir . '/' . bin2hex(random_bytes(8)) . '.zip';
+
+  @set_time_limit(300);
+  require_once __DIR__ . '/lib/vendor/autoload.php';
+  require_once __DIR__ . '/lib/stamp.php';
+  if (stamp_zip($real, $tmp, stamp_line($buyer)) && is_file($tmp) && filesize($tmp) > 1000) {
+    $serve = $tmp;
+  } else {
+    @unlink($tmp);
+    $tmp = null;
+  }
 
   $name = preg_replace('/[^A-Za-z0-9._-]/', '', basename($real));
   header('Content-Type: application/zip');
   header('Content-Disposition: attachment; filename="' . $name . '"');
-  header('Content-Length: ' . filesize($real));
+  header('Content-Length: ' . filesize($serve));
   header('X-Accel-Buffering: no');
   while (ob_get_level()) ob_end_clean();
-  readfile($real);
+  readfile($serve);
+  if ($tmp) @unlink($tmp);
   exit;
 }
 
