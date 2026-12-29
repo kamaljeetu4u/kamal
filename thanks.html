@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612292052">
+<link rel="stylesheet" href="style.css?v=202612292119">
 <style>
 .tk{min-height:88vh;display:grid;place-items:center;padding:40px 20px;
   background:radial-gradient(800px 380px at 50% -12%,#eaf3f1 0%,transparent 64%)}
@@ -41,6 +41,21 @@
      background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:15px;margin-bottom:16px}
 .nin:focus{outline:none;border-color:#4cc46f;background:rgba(255,255,255,.1)}
 .nin::placeholder{color:#7d93ad}
+.fbwrap{margin-top:34px;padding-top:26px;border-top:1px solid rgba(255,255,255,.14);text-align:left}
+.fbh{font-size:18px;margin:0 0 6px;color:#fff}
+.fbp{font-size:14px;color:#9fb6cc;margin:0 0 14px;line-height:1.5}
+.stars{display:flex;gap:4px;margin-bottom:12px}
+.stars button{background:none;border:0;cursor:pointer;font-size:27px;line-height:1;color:#3d556e;padding:0 2px}
+.stars button.on{color:#f5c249}
+#fbmsg,#fbsem{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:11px;
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;
+  font:inherit;font-size:15px;margin-bottom:11px;resize:vertical}
+#fbmsg:focus,#fbsem:focus{outline:none;border-color:#4cc46f}
+#fbmsg::placeholder,#fbsem::placeholder{color:#7d93ad}
+.fbok{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;color:#9fb6cc;margin-bottom:14px;line-height:1.45}
+.fbok input{margin-top:2px;width:17px;height:17px;accent-color:#4cc46f;flex:none}
+.fbnote{font-size:13.5px;margin:10px 0 0;min-height:18px}
+.fbnote.bad{color:#ffb4a2}
 </style>
 </head>
 <body>
@@ -50,7 +65,7 @@
   <p id="msg">One moment &mdash; confirming your order.</p>
 </div></div>
 
-<script src="config.js?v=202612292052"></script>
+<script src="config.js?v=202612292119"></script>
 <script>
 (function () {
   var S = window.SITE || {};
@@ -96,7 +111,26 @@
         '<div>Opens on a phone or a laptop, and prints cleanly on A4</div>' +
         '<div>Any trouble, <a href="' + waLink('I am having trouble downloading my notes. Payment id: ' + pid) + '">message on WhatsApp</a></div>' +
       '</div>' +
+      '<div class="fbwrap" id="fbwrap">' +
+        '<h2 class="fbh">Ek minute de sakte ho?</h2>' +
+        '<p class="fbp">Notes kaise lage, seedha batao. Jo kami hai wo bhi. ' +
+          'Isi se agle version behtar bante hain.</p>' +
+        '<div class="stars" id="stars">' +
+          [1,2,3,4,5].map(function (n) {
+            return '<button type="button" data-s="' + n + '" aria-label="' + n + ' star">&#9733;</button>';
+          }).join('') +
+        '</div>' +
+        '<textarea id="fbmsg" rows="4" maxlength="2000" ' +
+          'placeholder="Kya acha laga, kya kami rahi, kya add karna chahiye..."></textarea>' +
+        '<input id="fbsem" type="text" maxlength="40" placeholder="Semester aur college (optional)">' +
+        '<label class="fbok"><input type="checkbox" id="fbuse"> ' +
+          'Meri baat website par dikha sakte ho (naam ke pehle akshar ke saath)</label>' +
+        '<button type="button" class="btn acc" id="fbsend">Bhej do</button>' +
+        '<p class="fbnote" id="fbnote"></p>' +
+      '</div>' +
       '<a class="home" href="index.html">&larr; Back to the site</a>';
+
+    wireFeedback(pid);
 
     var nameBox = document.getElementById('bname');
     var dl      = document.getElementById('dl');
@@ -115,6 +149,51 @@
     });
     nameBox.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); dl.click(); }
+    });
+  }
+
+  var STARS = 0;
+  function wireFeedback(pid) {
+    var box = document.getElementById('stars');
+    if (box) box.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      STARS = parseInt(b.getAttribute('data-s'), 10) || 0;
+      box.querySelectorAll('button').forEach(function (x, i) {
+        x.classList.toggle('on', i < STARS);
+      });
+    });
+    var send = document.getElementById('fbsend');
+    if (!send) return;
+    send.addEventListener('click', function () {
+      var msg = (document.getElementById('fbmsg').value || '').trim();
+      var note = document.getElementById('fbnote');
+      if (msg.length < 10) { note.textContent = 'Thoda aur likho (kam se kam 10 akshar).'; note.className = 'fbnote bad'; return; }
+      send.disabled = true; send.textContent = 'Bhej rahe hain...';
+      var body = new FormData();
+      body.append('message', msg);
+      body.append('stars', String(STARS));
+      body.append('sem', document.getElementById('fbsem').value || '');
+      if (document.getElementById('fbuse').checked) body.append('canuse', '1');
+      if (pid) body.append('payment_id', pid);
+      fetch(api + '?a=feedback', { method: 'POST', body: body })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok) {
+            document.getElementById('fbwrap').innerHTML =
+              '<h2 class="fbh">Shukriya &mdash; pahunch gaya.</h2>' +
+              '<p class="fbp">Har feedback padha jaata hai. Jo kami batayi hai, wo agle version me theek hogi.</p>';
+          } else {
+            send.disabled = false; send.textContent = 'Bhej do';
+            note.textContent = 'Abhi nahi ja paya. Thodi der baad try karo.';
+            note.className = 'fbnote bad';
+          }
+        })
+        .catch(function () {
+          send.disabled = false; send.textContent = 'Bhej do';
+          note.textContent = 'Abhi nahi ja paya. Thodi der baad try karo.';
+          note.className = 'fbnote bad';
+        });
     });
   }
 

@@ -267,6 +267,73 @@ if ($action === 'coupon' || $action === 'buy') {
   out($reply);
 }
 
+/* Students ka feedback. Jo paisa de chuke hain unka alag se nishaan lagta hai. */
+if ($action === 'feedback') {
+  if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(['ok'=>false,'reason'=>'post_only'], 405);
+
+  $msg = trim((string)($_POST['message'] ?? ''));
+  if (mb_strlen($msg) < 10)   out(['ok'=>false,'reason'=>'too_short'], 400);
+  if (mb_strlen($msg) > 2000) $msg = mb_substr($msg, 0, 2000);
+
+  $clean = function (string $s, int $n): string {
+    $s = preg_replace('/[\x00-\x1f\x7f]/u', ' ', $s);
+    return trim(mb_substr($s, 0, $n));
+  };
+
+  $name   = $clean((string)($_POST['name'] ?? ''), 60);
+  $sem    = $clean((string)($_POST['sem'] ?? ''), 40);
+  $clg    = $clean((string)($_POST['college'] ?? ''), 80);
+  $stars  = max(0, min(5, (int)($_POST['stars'] ?? 0)));
+  $canUse = !empty($_POST['canuse']);
+  $pid    = (string)($_POST['payment_id'] ?? '');
+
+  /* Kharidar hai ya nahi -- Razorpay se hi poochte hain, kisi ke kehne par nahi. */
+  $verified = false; $contact = ''; $pack = '';
+  if (preg_match('/^pay_[A-Za-z0-9]{8,32}$/', $pid)) {
+    $v = verify_payment($S, $pid);
+    if (!empty($v['ok'])) {
+      $verified = true;
+      $contact  = (string)($v['payment']['contact'] ?? '');
+      $pack     = (string)($v['payment']['notes']['pack'] ?? '');
+    }
+  }
+
+  /* Ek hi jagah se baar baar na aaye */
+  $ip   = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+  $dir  = BASE . '/feedback';
+  if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  if (!$verified) {
+    $gate = $dir . '/.rate-' . md5($ip);
+    if (is_file($gate) && (time() - (int)filemtime($gate)) < 600)
+      out(['ok'=>false,'reason'=>'too_soon'], 429);
+    @touch($gate);
+  }
+
+  $row = [
+    'at'=>gmdate('c'), 'stars'=>$stars, 'name'=>$name, 'sem'=>$sem, 'college'=>$clg,
+    'message'=>$msg, 'verified'=>$verified, 'contact'=>$contact, 'pack'=>$pack,
+    'can_use_on_site'=>$canUse,
+  ];
+  @file_put_contents($dir . '/' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3)) . '.json',
+                     json_encode($row, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+
+  /* Ek seedhi-sadhi file jo File Manager me kholkar padhi ja sake */
+  $line = sprintf(
+    "%s  |  %s  |  %s%s%s  |  %s\n  %s\n  site par dikha sakte hain: %s\n\n",
+    gmdate('d M Y H:i') . ' UTC',
+    $verified ? 'KHARIDAR (' . $contact . ')' : 'sirf visitor',
+    $stars ? $stars . '/5' : 'rating nahi',
+    $name ? '  |  ' . $name : '',
+    $sem ? '  |  ' . $sem : '',
+    $pack ?: ($clg ?: '-'),
+    str_replace("\n", "\n  ", $msg),
+    $canUse ? 'HAAN' : 'nahi'
+  );
+  @file_put_contents($dir . '/feedback.txt', $line, FILE_APPEND | LOCK_EX);
+
+  out(['ok'=>true, 'verified'=>$verified]);
+}
+
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(array_filter([
