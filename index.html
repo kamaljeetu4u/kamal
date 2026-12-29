@@ -156,13 +156,13 @@
 .ecg .dot{fill:#e23b4e;offset-path:path("M0 27 L28 27 Q34 15 40 27 L52 27 L58 27 L62 30 L68 4 L74 46 L80 27 L92 27 Q104 10 116 27 L150 27 L178 27 Q184 15 190 27 L202 27 L208 27 L212 30 L218 4 L224 46 L230 27 L242 27 Q254 10 266 27 L300 27");
   animation:run 3.4s linear infinite}
 @keyframes run{from{offset-distance:0%}to{offset-distance:100%}}
-.phases{position:relative;height:17px;margin-top:5px}
-.ph{position:absolute;left:0;right:0;text-align:center;font:600 11.5px/1.4 Inter,sans-serif;
-  color:var(--grn2);opacity:0;animation:phase 1.7s linear infinite}
+.phases{position:relative;height:18px;margin-top:5px}
+.ph{position:absolute;left:0;right:0;text-align:center;font:600 11.5px/1.5 Inter,sans-serif;
+  color:var(--grn2);opacity:0;animation:phase 5.1s linear infinite;animation-fill-mode:both}
 .p-a{animation-delay:0s}
-.p-v{animation-delay:.42s}
-.p-d{animation-delay:.9s}
-@keyframes phase{0%{opacity:0}4%{opacity:1}22%{opacity:1}28%{opacity:0}100%{opacity:0}}
+.p-v{animation-delay:-3.4s}
+.p-d{animation-delay:-1.7s}
+@keyframes phase{0%{opacity:0}3%{opacity:1}30%{opacity:1}33%{opacity:0}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.ecg .trace{stroke-dashoffset:0;animation:none}.ecg .dot{display:none}
 .ph{animation:none;opacity:0}.p-v{opacity:1}}
 .heartfig .pump{transform-origin:118px 120px;animation:pump 1.7s ease-in-out infinite}
