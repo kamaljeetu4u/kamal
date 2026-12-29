@@ -137,6 +137,32 @@ $pid    = (string)($_GET['payment_id'] ?? $_GET['razorpay_payment_id'] ?? '');
 
 if ($action === 'health') out(['ok'=>true,'service'=>'bpharmnotes delivery']);
 
+/* keys sahi lagi hain ya nahi -- secret kabhi dikhaya nahi jaata */
+if ($action === 'keytest') {
+  $id  = (string)($S['key_id'] ?? '');
+  $sec = (string)($S['key_secret'] ?? '');
+  $ch = curl_init('https://api.razorpay.com/v1/payments?count=1');
+  curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_USERPWD        => $id . ':' . $sec,
+    CURLOPT_TIMEOUT        => 15,
+  ]);
+  $res  = curl_exec($ch);
+  $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  $err  = curl_error($ch);
+  curl_close($ch);
+  $j = json_decode((string)$res, true);
+  out([
+    'razorpay_http'   => $code,
+    'razorpay_says'   => $j['error']['description'] ?? ($code === 200 ? 'keys OK' : 'no message'),
+    'key_id'          => $id,                       // public, chhupane wali cheez nahi
+    'secret_length'   => strlen($sec),
+    'secret_has_space'=> (bool) preg_match('/\s/', $sec),
+    'secret_is_placeholder' => str_contains($sec, 'PASTE'),
+    'curl_error'      => $err ?: null,
+  ]);
+}
+
 if ($action === 'check') {
   $r = check_order($S, $pack, $pid ?: null);
   if (!$r['ok']) out(['ok'=>false,'reason'=>$r['reason']], $r['code'] ?? 402);
